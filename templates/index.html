@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Media to Text Converter - Local Files</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .file-browser {
+            border: 1px solid #dee2e6;
+            border-radius: 10px;
+            max-height: 500px;
+            overflow-y: auto;
+        }
+        .file-item {
+            padding: 12px 15px;
+            border-bottom: 1px solid #f8f9fa;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            position: relative;
+            user-select: none;
+        }
+        .file-item:hover {
+            background-color: #f8f9fa;
+            transform: translateX(2px);
+        }
+        .file-item.selected {
+            background: linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%);
+            border-left: 4px solid #2196f3;
+            box-shadow: 0 2px 4px rgba(33, 150, 243, 0.2);
+        }
+        .file-item.directory {
+            font-weight: 500;
+        }
+        .file-item.media-file {
+            background: linear-gradient(135deg, #fff8e1 0%, #ffecb3 100%);
+            border-left: 3px solid #ff9800;
+        }
+        .file-item.media-file:hover {
+            background: linear-gradient(135deg, #fff3c4 0%, #ffe082 100%);
+        }
+        .file-item.media-file.selected {
+            background: linear-gradient(135deg, #c8e6c9 0%, #a5d6a7 100%);
+            border-left: 4px solid #4caf50;
+            box-shadow: 0 3px 6px rgba(76, 175, 80, 0.3);
+        }
+        .path-breadcrumb {
+            background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+            padding: 12px 15px;
+            border-bottom: 1px solid #dee2e6;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .selected-files {
+            max-height: 300px;
+            overflow-y: auto;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            background: #f8f9fa;
+        }
+        .selected-file-item {
+            padding: 10px 15px;
+            border-bottom: 1px solid #e9ecef;
+            display: flex;
+            justify-content: between;
+            align-items: center;
+            transition: background-color 0.2s;
+        }
+        .selected-file-item:hover {
+            background-color: #e9ecef;
+        }
+        .file-icon {
+            margin-right: 10px;
+            width: 20px;
+            text-align: center;
+        }
+        .loading {
+            text-align: center;
+            padding: 40px 20px;
+            color: #6c757d;
+        }
+        .selection-controls {
+            background: #f8f9fa;
+            padding: 10px 15px;
+            border-bottom: 1px solid #dee2e6;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .checkbox-file {
+            position: absolute;
+            left: 15px;
+            top: 50%;
+            transform: translateY(-50%);
+            cursor: pointer;
+        }
+        .file-content {
+            margin-left: 30px;
+        }
+        .batch-actions {
+            display: flex;
+            gap: 5px;
+        }
+        .file-size {
+            color: #6c757d;
+            font-size: 0.85em;
+        }
+        .selection-hint {
+            background: #e7f3ff;
+            border: 1px solid #b3d9ff;
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 20px;
+        }
+        .media-count {
+            background: #fff3cd;
+            color: #856404;
+            padding: 4px 8px;
+            border-radius: 12px;
+            font-size: 0.8em;
+            font-weight: 500;
+        }
+    </style>
+</head>
+<body>
+    <div class="container mt-5">
+        <div class="row justify-content-center">
+            <div class="col-md-12">
+                <h1 class="text-center mb-4">
+                    <i class="fas fa-microphone-alt text-primary"></i> 
+                    Media to Text Converter
+                </h1>
+                <p class="text-center text-muted mb-4">Browse and select local audio/video files to convert them to text using Whisper AI</p>
+                
+                {% with messages = get_flashed_messages() %}
+                    {% if messages %}
+                        {% for message in messages %}
+                            <div class="alert alert-warning alert-dismissible fade show" role="alert">
+                                {{ message }}
+                                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                            </div>
+                        {% endfor %}
+                    {% endif %}
+                {% endwith %}
+
+                <div class="selection-hint">
+                    <div class="d-flex align-items-center">
+                        <i class="fas fa-lightbulb text-warning me-2"></i>
+                        <div>
+                            <strong>Selection Tips:</strong>
+                            <span class="ms-2">Click media files to select • Use checkboxes for batch selection • Ctrl+Click for multiple selection • Shift+Click for range selection</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-8">
+                        <div class="card shadow-sm">
+                            <div class="card-header bg-primary text-white">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <h5 class="mb-0">
+                                        <i class="fas fa-folder-open"></i> File Browser
+                                    </h5>
+                                    <span class="media-count" id="mediaCount">0 media files</span>
+                                </div>
+                            </div>
+                            <div class="file-browser">
+                                <div class="path-breadcrumb" id="currentPath">
+                                    <span>Loading...</span>
+                                    <button class="btn btn-sm btn-outline-secondary" onclick="loadDirectory()" title="Refresh">
+                                        <i class="fas fa-sync-alt"></i>
+                                    </button>
+                                </div>
+                                <div class="selection-controls">
+                                    <div class="batch-actions">
+                                        <button class="btn btn-sm btn-outline-primary" onclick="selectAllMedia()" title="Select all media files">
+                                            <i class="fas fa-check-square"></i> Select All Media
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-secondary" onclick="selectNone()" title="Clear selection">
+                                            <i class="fas fa-square"></i> Select None
+                                        </button>
+                                    </div>
+                                    <div>
+                                        <small class="text-muted">
+                                            <span id="selectedInView">0</span> selected
+                                        </small>
+                                    </div>
+                                </div>
+                                <div id="fileList" class="loading">
+                                    <div class="spinner-border spinner-border-sm" role="status"></div>
+                                    Loading files...
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="mt-3 text-muted small">
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <strong>Keyboard Shortcuts:</strong>
+                                    <ul class="mb-0 mt-2">
+                                        <li><kbd>Ctrl</kbd> + Click: Add to selection</li>
+                                        <li><kbd>Shift</kbd> + Click: Select range</li>
+                                        <li><kbd>Esc</kbd>: Clear selection</li>
+                                        <li><kbd>Enter</kbd>: Process selected files</li>
+                                    </ul>
+                                </div>
+                                <div class="col-md-6">
+                                    <strong>Supported Formats:</strong>
+                                    <ul class="mb-0 mt-2">
+                                        <li>Audio: MP3, M4A, WAV, FLAC</li>
+                                        <li>Video: MP4, MOV, AVI, MKV, WebM</li>
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="col-md-4">
+                        <div class="card shadow-sm">
+                            <div class="card-header bg-success text-white">
+                                <h5 class="mb-0">
+                                    <i class="fas fa-list-check"></i> Selected Files
+                                    <span class="badge bg-light text-dark ms-2" id="selectedCount">0</span>
+                                </h5>
+                            </div>
+                            <div class="card-body p-0">
+                                <div class="selected-files" id="selectedFiles">
+                                    <div class="text-center p-4 text-muted">
+                                        <i class="fas fa-mouse-pointer fa-2x mb-2 d-block"></i>
+                                        Select media files to start
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="card-footer">
+                                <button class="btn btn-primary w-100 mb-2" id="processBtn" disabled>
+                                    <i class="fas fa-magic"></i> Convert to Text
+                                </button>
+                                <div class="d-grid gap-2">
+                                    <button class="btn btn-outline-warning btn-sm" id="clearBtn" disabled>
+                                        <i class="fas fa-broom"></i> Clear All
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Quick Stats -->
+                        <div class="card mt-3 shadow-sm">
+                            <div class="card-body text-center">
+                                <div class="row text-center">
+                                    <div class="col">
+                                        <div class="h4 mb-0 text-primary" id="totalSize">0 MB</div>
+                                        <small class="text-muted">Total Size</small>
+                                    </div>
+                                    <div class="col">
+                                        <div class="h4 mb-0 text-success" id="estimatedTime">0 min</div>
+                                        <small class="text-muted">Est. Time</small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        let currentPath = '';
+        let selectedFiles = new Map(); // Use Map to store file info
+        let currentFiles = [];
+        let lastSelectedIndex = -1;
+        
+        const fileList = document.getElementById('fileList');
+        const currentPathElement = document.getElementById('currentPath');
+        const selectedFilesElement = document.getElementById('selectedFiles');
+        const selectedCountElement = document.getElementById('selectedCount');
+        const processBtn = document.getElementById('processBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const mediaCountElement = document.getElementById('mediaCount');
+        const selectedInViewElement = document.getElementById('selectedInView');
+        const totalSizeElement = document.getElementById('totalSize');
+        const estimatedTimeElement = document.getElementById('estimatedTime');
+
+        // Load initial directory
+        loadDirectory();
+
+        function loadDirectory(path = '') {
+            fileList.innerHTML = '<div class="loading"><div class="spinner-border spinner-border-sm" role="status"></div> Loading files...</div>';
+            
+            const url = path ? `/browse?path=${encodeURIComponent(path)}` : '/browse';
+            
+            fetch(url)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.error) {
+                        fileList.innerHTML = `<div class="text-danger p-3">Error: ${data.error}</div>`;
+                        return;
+                    }
+                    
+                    currentPath = data.current_path;
+                    currentPathElement.querySelector('span').textContent = currentPath;
+                    currentFiles = data.items;
+                    displayFiles(data.items);
+                    updateMediaCount();
+                })
+                .catch(error => {
+                    console.error('Error loading directory:', error);
+                    fileList.innerHTML = '<div class="text-danger p-3">Error loading files</div>';
+                });
+        }
+
+        function updateMediaCount() {
+            const mediaFiles = currentFiles.filter(item => item.is_media);
+            mediaCountElement.textContent = `${mediaFiles.length} media file${mediaFiles.length !== 1 ? 's' : ''}`;
+            
+            const selectedInCurrentView = currentFiles.filter(item => 
+                item.is_media && selectedFiles.has(item.path)
+            ).length;
+            selectedInViewElement.textContent = selectedInCurrentView;
+        }
+
+        function displayFiles(items) {
+            if (items.length === 0) {
+                fileList.innerHTML = '<div class="text-muted p-3">No files found</div>';
+                return;
+            }
+
+            fileList.innerHTML = '';
+            
+            items.forEach((item, index) => {
+                const fileItem = document.createElement('div');
+                fileItem.className = 'file-item';
+                fileItem.dataset.index = index;
+                
+                if (item.type === 'directory') {
+                    fileItem.classList.add('directory');
+                    fileItem.innerHTML = `
+                        <div class="file-content">
+                            <div class="d-flex align-items-center">
+                                <i class="fas fa-folder file-icon text-warning"></i>
+                                <span class="flex-grow-1">${item.name}</span>
+                                <i class="fas fa-chevron-right text-muted"></i>
+                            </div>
+                        </div>
+                    `;
+                    fileItem.onclick = () => loadDirectory(item.path);
+                } else {
+                    if (item.is_media) {
+                        fileItem.classList.add('media-file');
+                        const isSelected = selectedFiles.has(item.path);
+                        if (isSelected) fileItem.classList.add('selected');
+                        
+                        fileItem.innerHTML = `
+                            <input type="checkbox" class="checkbox-file form-check-input" ${isSelected ? 'checked' : ''}>
+                            <div class="file-content">
+                                <div class="d-flex align-items-center">
+                                    <i class="fas fa-file-audio file-icon text-primary"></i>
+                                    <div class="flex-grow-1">
+                                        <div>${item.name}</div>
+                                        <div class="file-size">${item.size}</div>
+                                    </div>
+                                    <i class="fas fa-plus-circle text-success" style="display: ${isSelected ? 'none' : 'block'}"></i>
+                                    <i class="fas fa-check-circle text-success" style="display: ${isSelected ? 'block' : 'none'}"></i>
+                                </div>
+                            </div>
+                        `;
+                        
+                        const checkbox = fileItem.querySelector('.checkbox-file');
+                        checkbox.onclick = (e) => {
+                            e.stopPropagation();
+                            toggleFileSelection(item, index, e);
+                        };
+                        
+                        fileItem.onclick = (e) => toggleFileSelection(item, index, e);
+                    } else {
+                        fileItem.innerHTML = `
+                            <div class="file-content">
+                                <div class="d-flex align-items-center">
+                                    <i class="fas fa-file file-icon text-muted"></i>
+                                    <div class="flex-grow-1">
+                                        <div class="text-muted">${item.name}</div>
+                                        <div class="file-size">${item.size}</div>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                    }
+                }
+                
+                fileList.appendChild(fileItem);
+            });
+            
+            updateMediaCount();
+        }
+
+        function toggleFileSelection(item, index, event) {
+            if (!item.is_media) return;
+            
+            const mediaFiles = currentFiles.filter(f => f.is_media);
+            const mediaIndex = mediaFiles.findIndex(f => f.path === item.path);
+            
+            // Handle different selection modes
+            if (event.shiftKey && lastSelectedIndex !== -1) {
+                // Range selection
+                const start = Math.min(lastSelectedIndex, mediaIndex);
+                const end = Math.max(lastSelectedIndex, mediaIndex);
+                
+                for (let i = start; i <= end; i++) {
+                    if (i < mediaFiles.length) {
+                        const file = mediaFiles[i];
+                        selectedFiles.set(file.path, file);
+                    }
+                }
+            } else if (event.ctrlKey || event.metaKey) {
+                // Multi-selection
+                if (selectedFiles.has(item.path)) {
+                    selectedFiles.delete(item.path);
+                } else {
+                    selectedFiles.set(item.path, item);
+                }
+            } else {
+                // Single selection
+                if (selectedFiles.has(item.path) && selectedFiles.size === 1) {
+                    selectedFiles.clear();
+                    lastSelectedIndex = -1;
+                } else {
+                    selectedFiles.clear();
+                    selectedFiles.set(item.path, item);
+                }
+            }
+            
+            lastSelectedIndex = mediaIndex;
+            updateDisplay();
+        }
+
+        function selectAllMedia() {
+            currentFiles.forEach(item => {
+                if (item.is_media) {
+                    selectedFiles.set(item.path, item);
+                }
+            });
+            updateDisplay();
+        }
+
+        function selectNone() {
+            selectedFiles.clear();
+            lastSelectedIndex = -1;
+            updateDisplay();
+        }
+
+        function updateDisplay() {
+            // Update file list visual state
+            document.querySelectorAll('.file-item.media-file').forEach(item => {
+                const index = parseInt(item.dataset.index);
+                const file = currentFiles[index];
+                const isSelected = selectedFiles.has(file.path);
+                const checkbox = item.querySelector('.checkbox-file');
+                const plusIcon = item.querySelector('.fa-plus-circle');
+                const checkIcon = item.querySelector('.fa-check-circle');
+                
+                item.classList.toggle('selected', isSelected);
+                if (checkbox) checkbox.checked = isSelected;
+                if (plusIcon) plusIcon.style.display = isSelected ? 'none' : 'block';
+                if (checkIcon) checkIcon.style.display = isSelected ? 'block' : 'none';
+            });
+            
+            updateSelectedFilesDisplay();
+            updateStats();
+            updateMediaCount();
+        }
+
+        function updateSelectedFilesDisplay() {
+            selectedCountElement.textContent = selectedFiles.size;
+            
+            if (selectedFiles.size === 0) {
+                selectedFilesElement.innerHTML = `
+                    <div class="text-center p-4 text-muted">
+                        <i class="fas fa-mouse-pointer fa-2x mb-2 d-block"></i>
+                        Select media files to start
+                    </div>
+                `;
+                processBtn.disabled = true;
+                clearBtn.disabled = true;
+            } else {
+                selectedFilesElement.innerHTML = '';
+                selectedFiles.forEach((item, filePath) => {
+                    const fileName = item.name;
+                    const fileItem = document.createElement('div');
+                    fileItem.className = 'selected-file-item';
+                    fileItem.innerHTML = `
+                        <div class="flex-grow-1">
+                            <div class="text-truncate">${fileName}</div>
+                            <small class="text-muted">${item.size}</small>
+                        </div>
+                        <button class="btn btn-sm btn-outline-danger ms-2" onclick="removeSelectedFile('${filePath}')" title="Remove">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    `;
+                    selectedFilesElement.appendChild(fileItem);
+                });
+                processBtn.disabled = false;
+                clearBtn.disabled = false;
+            }
+        }
+
+        function updateStats() {
+            let totalBytes = 0;
+            selectedFiles.forEach(item => {
+                // Parse size string (e.g., "5.2MB" -> bytes)
+                const sizeStr = item.size;
+                const sizeMatch = sizeStr.match(/^([\d.]+)\s*([KMGT]?B)$/i);
+                if (sizeMatch) {
+                    const value = parseFloat(sizeMatch[1]);
+                    const unit = sizeMatch[2].toUpperCase();
+                    const multipliers = { 'B': 1, 'KB': 1024, 'MB': 1024*1024, 'GB': 1024*1024*1024 };
+                    totalBytes += value * (multipliers[unit] || 1);
+                }
+            });
+            
+            // Display total size
+            if (totalBytes > 1024*1024*1024) {
+                totalSizeElement.textContent = `${(totalBytes / (1024*1024*1024)).toFixed(1)} GB`;
+            } else if (totalBytes > 1024*1024) {
+                totalSizeElement.textContent = `${(totalBytes / (1024*1024)).toFixed(1)} MB`;
+            } else {
+                totalSizeElement.textContent = `${(totalBytes / 1024).toFixed(1)} KB`;
+            }
+            
+            // Estimate processing time (rough: 1MB = 30 seconds)
+            const estimatedMinutes = Math.ceil((totalBytes / (1024*1024)) * 0.5);
+            estimatedTimeElement.textContent = `${estimatedMinutes} min`;
+        }
+
+        function removeSelectedFile(filePath) {
+            selectedFiles.delete(filePath);
+            updateDisplay();
+        }
+
+        function clearSelection() {
+            selectedFiles.clear();
+            lastSelectedIndex = -1;
+            updateDisplay();
+        }
+
+        function processSelectedFiles() {
+            if (selectedFiles.size === 0) return;
+            
+            processBtn.disabled = true;
+            processBtn.innerHTML = '<div class="spinner-border spinner-border-sm me-2" role="status"></div> Starting conversion...';
+            
+            fetch('/process', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    files: Array.from(selectedFiles.keys())
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.error) {
+                    alert('Error: ' + data.error);
+                    processBtn.disabled = false;
+                    processBtn.innerHTML = '<i class="fas fa-magic"></i> Convert to Text';
+                } else {
+                    const jobIds = data.job_ids.map(id => `job_ids=${id}`).join('&');
+                    window.location.href = `/processing?${jobIds}`;
+                }
+            })
+            .catch(error => {
+                console.error('Error processing files:', error);
+                alert('Error processing files');
+                processBtn.disabled = false;
+                processBtn.innerHTML = '<i class="fas fa-magic"></i> Convert to Text';
+            });
+        }
+
+        // Event listeners
+        processBtn.onclick = processSelectedFiles;
+        clearBtn.onclick = clearSelection;
+
+        // Keyboard shortcuts
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                clearSelection();
+            } else if (e.key === 'Enter' && selectedFiles.size > 0) {
+                processSelectedFiles();
+            }
+        });
+
+        // Prevent text selection when using Shift+Click
+        document.addEventListener('selectstart', (e) => {
+            if (e.shiftKey) {
+                e.preventDefault();
+            }
+        });
+    </script>
+</body>
+</html>
